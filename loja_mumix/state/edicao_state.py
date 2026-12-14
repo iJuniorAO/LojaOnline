@@ -460,14 +460,14 @@ class EdicaoState(rx.State):
             self.ultimo_log_filename = f"log_{pedido.numero_pedido}.txt"
 
         self.modal_edicao_aberto = False
-        self.modal_log_aberto = True
+        # self.modal_log_aberto = True
         loja_state = await self.get_state(LojaState)
         await loja_state._carregar_historico_interno(auth.loja_ativa_id)
         return rx.toast.success("Pedido atualizado e log gerado!")
 
     @rx.event
     async def abrir_logs_pedido(self, pedido_id: int, numero_pedido: str):
-        """Abre o histórico de logs de edição de um pedido para cópia ou download."""
+        """Abre o histórico de logs de edição de um pedido para cópia -ou download-."""
         auth = await self.get_state(AuthState)
         if not auth.is_authenticated:
             return rx.redirect("/login")

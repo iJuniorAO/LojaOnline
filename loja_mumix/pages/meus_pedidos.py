@@ -51,7 +51,7 @@ def _linha_pedido(pedido: PedidoResumo) -> rx.Component:
                         on_click=lambda: EdicaoState.abrir_edicao(pedido.id),
                     ),
                     rx.badge(
-                        "Travado",
+                        "Bloqueado",
                         color_scheme="gray",
                         variant="outline",
                         size="1",

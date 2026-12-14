@@ -73,12 +73,12 @@ def modal_log_edicao() -> rx.Component:
                     variant="soft",
                     on_click=EdicaoState.copiar_log,
                 ),
-                rx.button(
-                    rx.icon("download", size=16),
-                    "Baixar .txt",
-                    color_scheme="indigo",
-                    on_click=EdicaoState.baixar_log_txt,
-                ),
+                # rx.button(
+                #     rx.icon("download", size=16),
+                #     "Baixar .txt",
+                #     color_scheme="indigo",
+                #     on_click=EdicaoState.baixar_log_txt,
+                # ),
                 rx.spacer(),
                 rx.button(
                     "Fechar",
