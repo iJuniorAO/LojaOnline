@@ -35,7 +35,7 @@ def _linha_produto(item: ProdutoCatalogoItem) -> rx.Component:
                     variant="soft",
                 ),
                 rx.badge(
-                    "Sem saldo (margem -3)",
+                    "Sem saldo",
                     color_scheme="red",
                     variant="soft",
                 ),
@@ -145,9 +145,8 @@ def catalogo_page() -> rx.Component:
                         rx.vstack(
                             rx.heading("Catálogo de Produtos", size="6"),
                             rx.text(
-                                f"Loja ativa: ",
+                                "Loja ativa: ",
                                 rx.text.strong(AuthState.loja_ativa_label),
-                                " · Estoque exibido já considera margem de segurança (-3).",
                                 size="2",
                                 color="gray",
                             ),
@@ -220,12 +219,16 @@ def catalogo_page() -> rx.Component:
                     rx.callout(
                         rx.hstack(
                             rx.text(
-                                f"Regra de unicidade: esta loja já possui o pedido "
+                                f"Pedido Único: Você já possui pedido "
                                 f"{LojaState.pedido_existente_numero} ({LojaState.pedido_existente_status}) "
                                 "para esta lista."
                             ),
                             rx.link(
-                                rx.button("Gerenciar em Meus Pedidos", size="1", variant="outline"),
+                                rx.button(
+                                    "Ver 'Meus Pedidos'",
+                                    size="1",
+                                    variant="outline",
+                                ),
                                 href="/meus-pedidos",
                             ),
                             spacing="3",

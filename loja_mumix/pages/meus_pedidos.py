@@ -50,7 +50,12 @@ def _linha_pedido(pedido: PedidoResumo) -> rx.Component:
                         variant="soft",
                         on_click=lambda: EdicaoState.abrir_edicao(pedido.id),
                     ),
-                    rx.badge("Travado (ERP)", color_scheme="gray", variant="outline", size="1"),
+                    rx.badge(
+                        "Travado",
+                        color_scheme="gray",
+                        variant="outline",
+                        size="1",
+                    ),
                 ),
                 rx.cond(
                     pedido.tem_log,
@@ -102,8 +107,8 @@ def _modal_edicao_pedido() -> rx.Component:
         rx.dialog.content(
             rx.dialog.title(f"Editar Pedido {EdicaoState.pedido_numero}"),
             rx.dialog.description(
-                f"Loja: {EdicaoState.loja_nome} · Informe 0 na quantidade para remover um item. "
-                "Ao salvar, o sistema valida atomicamente se o pedido ainda está PENDENTE.",
+                f"Loja: {EdicaoState.loja_nome} · Informe 0 na quantidade para remover um item. ",
+                rx.text("Somente é possível alterar pedidos PENDENTES."),
                 size="2",
                 margin_bottom="3",
             ),
@@ -203,9 +208,8 @@ def meus_pedidos_page() -> rx.Component:
                         rx.vstack(
                             rx.heading("Meus Pedidos", size="6"),
                             rx.text(
-                                "Histórico exclusivo da loja ",
+                                "Histórico da loja ",
                                 rx.text.strong(AuthState.loja_ativa_label),
-                                " (consulta máxima dos últimos 7 dias).",
                                 size="2",
                                 color="gray",
                             ),
