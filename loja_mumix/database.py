@@ -10,19 +10,20 @@ from pathlib import Path
 from typing import Iterator
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session, SQLModel, select
 
 from loja_mumix.models import (
     Cliente,
     Lista,
     ListaItem,
+    LoginLoja,
     Loja,
     Pedido,
     PedidoItem,
+    Perfil,
     Produto,
     Usuario,
-    UsuarioLoja,
 )
 
 load_dotenv()
@@ -34,9 +35,13 @@ _initialized = False
 
 
 def get_database_url() -> str:
-    """Retorna DATABASE_URL do ambiente ou fallback SQLite local para testes."""
-    env_url = os.getenv("DATABASE_URL", "").strip()
+    """Retorna DATABASE_URL do ambiente (normalizada para psycopg) ou fallback SQLite local."""
+    env_url = (os.getenv("DATABASE_URL") or os.getenv("DATABASE_url") or "").strip()
     if env_url:
+        if env_url.startswith("postgres://"):
+            return "postgresql+psycopg://" + env_url[len("postgres://") :]
+        if env_url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + env_url[len("postgresql://") :]
         return env_url
     return f"sqlite:///{LOCAL_DB_PATH.as_posix()}"
 
@@ -76,7 +81,7 @@ def get_engine():
             _engine = create_engine(
                 db_url,
                 connect_args={"check_same_thread": False},
-            ).execution_options(schema_translate_map={"loja": None})
+            ).execution_options(schema_translate_map={"public": None, "loja": None})
         else:
             # Supabase Transaction Pooler (porta 6543): desabilita prepared statements no psycopg3.
             _engine = create_engine(
@@ -115,9 +120,20 @@ def estoque_vendavel(estoque_real: int) -> int:
 
 def _ensure_local_sqlite_ready(engine) -> None:
     """Cria tabelas e popula dados de demonstração no SQLite local caso esteja vazio."""
+    inspector = inspect(engine)
+    if inspector.has_table("usuario_lojas") or (
+        inspector.has_table("pedidos")
+        and any(col["name"] == "usuario_id" for col in inspector.get_columns("pedidos"))
+    ):
+        with engine.begin() as conn:
+            conn.execute(text("PRAGMA foreign_keys = OFF"))
+            for table_name in inspector.get_table_names():
+                conn.execute(text(f'DROP TABLE IF EXISTS "{table_name}"'))
+            conn.execute(text("PRAGMA foreign_keys = ON"))
+
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
-        if session.exec(select(Usuario)).first() is not None:
+        if session.exec(select(Perfil)).first() is not None:
             return
 
         now = datetime.now(timezone.utc)
@@ -141,26 +157,46 @@ def _ensure_local_sqlite_ready(engine) -> None:
         session.add_all([loja_matriz, loja_filial])
         session.flush()
 
-        user_multi = Usuario(
+        uuid_multi = "11111111-1111-4111-8111-111111111111"
+        uuid_filial = "22222222-2222-4222-8222-222222222222"
+
+        perfil_multi = Perfil(
+            user_id=uuid_multi,
             nome="Carlos Comprador (Multi-loja)",
+            role="cliente",
+            status="ativo",
+            dept="cliente",
+        )
+        perfil_filial = Perfil(
+            user_id=uuid_filial,
+            nome="Mariana Gerente (Filial)",
+            role="cliente",
+            status="ativo",
+            dept="cliente",
+        )
+        session.add_all([perfil_multi, perfil_filial])
+        session.flush()
+
+        user_multi = Usuario(
+            auth_user_id=uuid_multi,
             email="comprador@mumix.com.br",
             senha_hash=hash_password("123456"),
-            role="CLIENTE",
+            ativo=True,
         )
         user_filial = Usuario(
-            nome="Mariana Gerente (Filial)",
+            auth_user_id=uuid_filial,
             email="filial@mumix.com.br",
             senha_hash=hash_password("123456"),
-            role="CLIENTE",
+            ativo=True,
         )
         session.add_all([user_multi, user_filial])
         session.flush()
 
         session.add_all(
             [
-                UsuarioLoja(usuario_id=user_multi.id, loja_id=loja_matriz.id),
-                UsuarioLoja(usuario_id=user_multi.id, loja_id=loja_filial.id),
-                UsuarioLoja(usuario_id=user_filial.id, loja_id=loja_filial.id),
+                LoginLoja(login_id=uuid_multi, loja_id=loja_matriz.id),
+                LoginLoja(login_id=uuid_multi, loja_id=loja_filial.id),
+                LoginLoja(login_id=uuid_filial, loja_id=loja_filial.id),
             ]
         )
 
@@ -251,7 +287,6 @@ def _ensure_local_sqlite_ready(engine) -> None:
             numero_pedido="PED-2026-0001",
             lista_id=lista_pendente_demo.id,
             loja_id=loja_matriz.id,
-            usuario_id=user_multi.id,
             status="PENDENTE",
             editado=False,
             valor_total=round(2 * 27.90 + 3 * 8.45, 2),
@@ -263,7 +298,6 @@ def _ensure_local_sqlite_ready(engine) -> None:
             numero_pedido="PED-2026-0000",
             lista_id=lista_anterior.id,
             loja_id=loja_matriz.id,
-            usuario_id=user_multi.id,
             status="BAIXADO",
             editado=False,
             valor_total=round(5 * 6.80, 2),
@@ -277,7 +311,6 @@ def _ensure_local_sqlite_ready(engine) -> None:
             numero_pedido="PED-2026-0099",
             lista_id=lista_anterior.id,
             loja_id=loja_filial.id,
-            usuario_id=user_filial.id,
             status="BAIXADO",
             editado=False,
             valor_total=42.00,

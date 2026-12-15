@@ -370,12 +370,10 @@ class LojaState(rx.State):
                 carrinho = Carrinho(
                     lista_id=self.lista_ativa_id,
                     loja_id=auth.loja_ativa_id,
-                    usuario_id=auth.user_id,
                 )
                 session.add(carrinho)
                 session.flush()
             else:
-                carrinho.usuario_id = auth.user_id
                 carrinho.updated_at = datetime.now(timezone.utc)
 
             item_db = session.exec(
@@ -581,7 +579,6 @@ class LojaState(rx.State):
                     numero_pedido=numero_pedido,
                     lista_id=self.lista_ativa_id,
                     loja_id=auth.loja_ativa_id,
-                    usuario_id=auth.user_id,
                     status="PENDENTE",
                     editado=False,
                     valor_total=0.0,

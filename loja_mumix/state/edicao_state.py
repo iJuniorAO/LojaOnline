@@ -447,7 +447,6 @@ class EdicaoState(rx.State):
             session.add(
                 PedidoEdicaoLog(
                     pedido_id=pedido.id,
-                    usuario_id=auth.user_id,
                     usuario_nome=auth.user_name,
                     resumo_texto=resumo_texto,
                     detalhes_json=json.dumps(detalhes_dict, ensure_ascii=False),

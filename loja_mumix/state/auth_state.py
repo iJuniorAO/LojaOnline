@@ -1,18 +1,21 @@
 """Estado de autenticação, vínculo multi-loja e controle de loja ativa."""
 
+import asyncio
+
 import reflex as rx
 from sqlmodel import select
 
 from loja_mumix.database import get_session, is_local_sqlite, verify_password
-from loja_mumix.models import Loja, Usuario, UsuarioLoja
+from loja_mumix.models import LoginLoja, Loja, Perfil, Usuario
 from loja_mumix.schemas import LojaInfo
+from loja_mumix.supabase_auth import autenticar_supabase
 
 
 class AuthState(rx.State):
     """Gerencia sessão do usuário autenticado e troca rápida de loja."""
 
     is_authenticated: bool = False
-    user_id: int = 0
+    user_id: str = ""
     user_name: str = ""
     user_email: str = ""
     user_role: str = ""
@@ -77,8 +80,8 @@ class AuthState(rx.State):
         self.login_error = ""
 
     @rx.event
-    def fazer_login(self, _form_data: dict | None = None):
-        """Autentica usuário e carrega suas lojas vinculadas."""
+    async def fazer_login(self, _form_data: dict | None = None):
+        """Autentica usuário (Supabase Auth em produção ou SQLite local) e valida public.perfis."""
         email = self.login_email.strip().lower()
         password = self.login_password
 
@@ -86,26 +89,66 @@ class AuthState(rx.State):
             self.login_error = "Informe seu e-mail e senha."
             return
 
+        if is_local_sqlite():
+            with get_session() as session:
+                usuario = session.exec(
+                    select(Usuario).where(
+                        Usuario.email == email,
+                        Usuario.ativo == True,  # noqa: E712
+                    )
+                ).first()
+
+                if usuario is None or not verify_password(password, usuario.senha_hash):
+                    self.login_error = "E-mail ou senha inválidos."
+                    return
+
+                user_uuid = str(usuario.auth_user_id)
+                auth_email = usuario.email
+        else:
+            auth_res = await asyncio.to_thread(autenticar_supabase, email, password)
+            if not auth_res.ok:
+                self.login_error = auth_res.error_message
+                return
+            user_uuid = auth_res.user_id
+            auth_email = auth_res.email or email
+
         with get_session() as session:
-            usuario = session.exec(
-                select(Usuario).where(Usuario.email == email, Usuario.ativo == True)  # noqa: E712
+            perfil = session.exec(
+                select(Perfil).where(Perfil.user_id == user_uuid)
             ).first()
 
-            if usuario is None or not verify_password(password, usuario.senha_hash):
-                self.login_error = "E-mail ou senha inválidos."
+            if perfil is None:
+                self.login_error = (
+                    "Perfil de acesso não encontrado. Contate o administrador."
+                )
                 return
 
-            if usuario.role == "OPERADOR":
+            status = (perfil.status or "").strip().lower()
+            role = (perfil.role or "").strip().lower()
+
+            if status == "pendente":
                 self.login_error = (
-                    "Usuários operadores devem acessar o módulo interno no Streamlit."
+                    "Seu cadastro está pendente de aprovação. Contate o administrador."
+                )
+                return
+
+            if status != "ativo":
+                self.login_error = (
+                    "Seu perfil está inativo ou bloqueado. Contate o administrador."
+                )
+                return
+
+            if role not in ("cliente", "adm"):
+                self.login_error = (
+                    "Seu perfil não possui permissão para acessar este portal."
                 )
                 return
 
             lojas_db = session.exec(
                 select(Loja)
-                .join(UsuarioLoja, UsuarioLoja.loja_id == Loja.id)
+                .join(LoginLoja, LoginLoja.loja_id == Loja.id)
                 .where(
-                    UsuarioLoja.usuario_id == usuario.id,
+                    LoginLoja.login_id == user_uuid,
                     Loja.ativo == True,  # noqa: E712
                 )
                 .order_by(Loja.codigo_erp)
@@ -113,7 +156,7 @@ class AuthState(rx.State):
 
             if not lojas_db:
                 self.login_error = (
-                    "Nenhuma loja ativa vinculada a este usuário. Contate o operador."
+                    "Nenhuma loja ativa vinculada a este usuário. Contate o administrador."
                 )
                 return
 
@@ -127,10 +170,10 @@ class AuthState(rx.State):
                 for loja in lojas_db
             ]
             primeira = self.lojas[0]
-            self.user_id = usuario.id
-            self.user_name = usuario.nome
-            self.user_email = usuario.email
-            self.user_role = usuario.role
+            self.user_id = user_uuid
+            self.user_name = (perfil.nome or "").strip() or auth_email
+            self.user_email = auth_email
+            self.user_role = role
             self.loja_ativa_id = primeira.id
             self.loja_ativa_nome = primeira.nome
             self.loja_ativa_codigo = primeira.codigo_erp
@@ -144,7 +187,7 @@ class AuthState(rx.State):
     def sair(self):
         """Encerra a sessão atual e retorna à tela de login."""
         self.is_authenticated = False
-        self.user_id = 0
+        self.user_id = ""
         self.user_name = ""
         self.user_email = ""
         self.user_role = ""
